@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Interactive 3D asteroid tracking and hazard analysis using NASA NeoWs feed API. Real-time near-Earth object telemetry.">
+    <title>Asteroid Tracker &amp; Risk Dashboard — 3D</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Outfit:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+    <!-- ═══════════════════════════════════════════
+         THREE.JS CANVAS (fullscreen background)
+    ═══════════════════════════════════════════ -->
+    <canvas id="space-canvas"></canvas>
+
+    <!-- Hover Tooltip -->
+    <div id="asteroid-tooltip"></div>
+
+    <!-- ═══════════════════════════════════════════
+         3D HUD OVERLAY
+    ═══════════════════════════════════════════ -->
+    <div id="hud-overlay">
+
+        <!-- Top Header Bar -->
+        <header id="hud-header">
+            <div class="brand">
+                <div class="brand-logo">🛸</div>
+                <div class="brand-text">
+                    <h1 class="glowing-text">ASTEROID TRACKER</h1>
+                    <p class="subtitle">Live near-Earth telemetry · NASA NeoWs API</p>
+                </div>
+            </div>
+
+            <div class="hud-stats">
+                <div class="hud-stat-card">
+                    <span class="hud-stat-icon">☄️</span>
+                    <div class="hud-stat-info">
+                        <span class="hud-stat-label">Tracked</span>
+                        <strong class="hud-stat-val" id="stat-total-val">—</strong>
+                    </div>
+                </div>
+                <div class="hud-stat-card hud-hazard">
+                    <span class="hud-stat-icon">⚠️</span>
+                    <div class="hud-stat-info">
+                        <span class="hud-stat-label">Hazardous</span>
+                        <strong class="hud-stat-val" id="stat-hazardous-val">—</strong>
+                    </div>
+                </div>
+                <div class="hud-stat-card">
+                    <span class="hud-stat-icon">🌍</span>
+                    <div class="hud-stat-info">
+                        <span class="hud-stat-label">Closest</span>
+                        <strong class="hud-stat-val" id="stat-closest-val">—</strong>
+                    </div>
+                </div>
+            </div>
+
+            <button id="list-view-btn" class="hud-btn">📋 List View</button>
+        </header>
+
+        <!-- Left Panel: Search + Export -->
+        <div id="left-panel">
+            <div class="left-panel-inner">
+                <div class="lp-section">
+                    <label for="search-bar-3d" class="lp-label">Filter Objects</label>
+                    <div class="search-wrap">
+                        <span class="search-icon-3d">🔍</span>
+                        <input type="text" id="search-bar-3d" placeholder="Asteroid name...">
+                    </div>
+                    <div id="filter-count"></div>
+                </div>
+
+                <div class="lp-section">
+                    <p class="lp-label">Export Data</p>
+                    <div class="export-btns">
+                        <button id="btn-export-csv" class="export-btn btn-csv">📄 CSV</button>
+                        <button id="btn-export-pdf" class="export-btn btn-pdf">📕 PDF</button>
+                    </div>
+                </div>
+
+                <div class="legend">
+                    <div class="legend-item"><span class="legend-dot cyan"></span>Safe</div>
+                    <div class="legend-item"><span class="legend-dot red"></span>Hazardous</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Asteroid Detail Panel -->
+        <div id="detail-panel">
+            <button id="close-detail-btn" class="close-btn" aria-label="Close panel">✕</button>
+            <div id="detail-badges" class="detail-badges"></div>
+            <h2 id="detail-name" class="detail-title"></h2>
+            <p id="detail-date" class="detail-date"></p>
+            <div class="detail-metrics">
+                <div class="detail-metric">
+                    <span class="dm-icon">☄️</span>
+                    <div>
+                        <span class="dm-label">Diameter</span>
+                        <span class="dm-val" id="detail-diameter">—</span>
+                    </div>
+                </div>
+                <div class="detail-metric">
+                    <span class="dm-icon">🚀</span>
+                    <div>
+                        <span class="dm-label">Velocity</span>
+                        <span class="dm-val" id="detail-speed">—</span>
+                    </div>
+                </div>
+                <div class="detail-metric detail-metric-full">
+                    <span class="dm-icon">🌍</span>
+                    <div>
+                        <span class="dm-label">Miss Distance</span>
+                        <span class="dm-val" id="detail-distance">—</span>
+                    </div>
+                </div>
+                <div class="detail-metric detail-metric-full">
+                    <span class="dm-icon">👁️</span>
+                    <div>
+                        <span class="dm-label">Visibility</span>
+                        <span class="dm-val" id="detail-visibility">—</span>
+                    </div>
+                </div>
+            </div>
+            <p class="detail-hint">Click another asteroid to track it</p>
+        </div>
+
+        <!-- Right-side Floating Button: Gather / Release Asteroids -->
+        <button id="gather-btn" class="side-gather-btn" title="Gather all asteroids to one side">
+            <span class="sg-icon">✦</span>
+            <span class="sg-text">Gather</span>
+        </button>
+
+        <!-- Formation Mode Toast -->
+        <div id="formation-toast" aria-live="polite"></div>
+
+        <!-- Bottom: Camera Controls Hint -->
+        <div id="controls-hint">
+            <span>✌️ 2-finger · rotate</span>
+            <span>✦ Gather · side view</span>
+            <span>👆 Click · details</span>
+        </div>
+
+    </div><!-- /#hud-overlay -->
+
+
+    <!-- ═══════════════════════════════════════════
+         LIST VIEW OVERLAY (hidden by default)
+    ═══════════════════════════════════════════ -->
+    <div id="list-view-overlay" class="lv-hidden">
+        <div class="list-view-inner">
+
+            <!-- List Top Bar -->
+            <div class="list-top-bar">
+                <div class="list-brand">
+                    <span class="list-brand-logo">🛸</span>
+                    <h1 class="glowing-text">ASTEROID TRACKER &amp; RISK DASHBOARD</h1>
+                </div>
+                <button id="back-3d-btn" class="hud-btn glow">🌌 Back to 3D</button>
+            </div>
+
+            <!-- Stats Grid -->
+            <section class="stats-grid" aria-label="Quick Statistics">
+                <div class="stat-card">
+                    <div class="stat-icon">☄️</div>
+                    <div class="stat-info">
+                        <p class="stat-label">Total Asteroids</p>
+                        <h2 class="stat-val" id="list-stat-total">—</h2>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon hazard-glow">⚠️</div>
+                    <div class="stat-info">
+                        <p class="stat-label">Hazardous Objects</p>
+                        <h2 class="stat-val" id="list-stat-hazardous">—</h2>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon distance-glow">🌍</div>
+                    <div class="stat-info">
+                        <p class="stat-label">Closest Approach</p>
+                        <h2 class="stat-val" id="list-stat-closest">—</h2>
+                        <span class="sub-val" id="list-stat-closest-name">N/A</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Chart + Controls -->
+            <section class="interactive-panel">
+                <div class="panel-column controls-card">
+                    <h2 class="panel-title">Telemetry Filters</h2>
+                    <div class="search-section">
+                        <label for="search-bar-list" class="input-label">Filter by Name</label>
+                        <div class="search-input-container">
+                            <span class="search-icon">🔍</span>
+                            <input type="text" id="search-bar-list" placeholder="Type asteroid designation...">
+                        </div>
+                    </div>
+                    <div class="export-wrapper">
+                        <h3 class="panel-subtitle">Export Data</h3>
+                        <p class="export-desc">Download complete asteroid trajectories for offline analysis.</p>
+                        <div class="export-btns">
+                            <button id="btn-export-csv-list" class="export-btn btn-csv">
+                                <span>📄</span> Export CSV
+                            </button>
+                            <button id="btn-export-pdf-list" class="export-btn btn-pdf">
+                                <span>📕</span> Export PDF
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="panel-column chart-card">
+                    <h2 class="panel-title">Closest 10 Approaches</h2>
+                    <div class="chart-container">
+                        <canvas id="asteroid-chart" aria-label="Bar chart of top 10 asteroid proximity" role="img"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Asteroid Grid -->
+            <section class="results-section">
+                <div class="section-header">
+                    <h2>Orbital Detections (Next 7 Days)</h2>
+                    <span class="results-indicator" id="results-count">Loading telemetry...</span>
+                </div>
+                <div class="asteroids-grid" id="asteroids-container">
+                    <div class="loader-container" id="loader">
+                        <div class="orbiting-loader">
+                            <div class="sun"></div>
+                            <div class="planet"></div>
+                        </div>
+                        <p>Downloading trajectory logs from NASA NeoWs...</p>
+                    </div>
+                </div>
+            </section>
+
+        </div><!-- /.list-view-inner -->
+    </div><!-- /#list-view-overlay -->
+
+
+    <!-- Scripts (order matters: Three.js → controls → Chart.js → app) -->
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="{{ url_for('static', filename='js/scene.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/asteroids3d.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>
