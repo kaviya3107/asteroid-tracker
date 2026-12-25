@@ -144,6 +144,7 @@ async function _fetchData() {
 
     } catch (err) {
         console.error('[Asteroid Tracker] Failed to load data:', err);
+        _showToast('⚠️ Telemetry unavailable — please refresh in a moment');
         const container = document.getElementById('asteroids-container');
         if (container) {
             container.innerHTML = `
